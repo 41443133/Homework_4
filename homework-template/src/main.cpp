@@ -14,8 +14,13 @@ template<class T>
 class ChainNode{
     friend class Chain<T>;
 private:
-    T data;
-    ChainNode<T>* link;
+    ChainNode<T>* down;
+    ChainNode<T>* right;
+    bool head;
+    union{
+        ChainNode<T>* next;
+        T data;
+    };
 };
 
 template<class T>
@@ -29,12 +34,21 @@ public:
         T& operator*() const{return current->data;}
         T* operator->() const{return &current->data;}
         ChainIterator& operator++(){
-            current=current->link;
+            current=current->right;
+            if(current->head){
+                current=current->next;
+                while(current->head&&current->right==current){
+                    current=current->next;
+                }
+                if(current->head){
+                    current=current->right;
+                }
+            }
             return *this;
         }
         ChainIterator operator++(int){
             ChainIterator old=*this;
-            current=current->link;
+            ++(*this);
             return old;
         }
         bool operator!=(const ChainIterator right) const{
@@ -52,60 +66,189 @@ public:
 	
     Chain(){
         head=GetNode();
-        head->link=head;
+        head->head=false;
+        head->data.row=0;
+        head->data.col=0;
+        head->data.val=0;
+        head->right=head;
+        head->down=head;
+    }
+    Chain(int rows, int cols){
+        head=GetNode();
+        head->head=false;
+        head->data.row=0;
+        head->data.col=0;
+        head->data.val=0;
+        head->right=head;
+        head->down=head;
+        Headers(rows, cols);
     }
     ~Chain(){
         if(head!=0){
-            ChainNode<T>* second=head->link;
-            head->link=av;
-            av=second;
+            ChainNode<T>* x=head->right;
+            head->right=av;
+            av=head;
+            while(x!=head){
+                ChainNode<T>* y=x->right;
+                x->right=av;
+                av=y;
+                x=x->next;
+            }
             head=0;
         }
     }
     void Clear(){
-        if(head->link!=head){
-            ChainNode<T>* last=head->link;
-            while(last->link!=head){
-                last=last->link;
-            }
-            last->link=av;
-            av=head->link;
-            head->link=head;
+        ChainNode<T>* x=head->right;
+        while(x!=head){
+            ChainNode<T>* y=x->right;
+            ChainNode<T>* z=x->next;
+            x->right=av;
+            av=y;
+            x=z;
         }
+        head->right=head;
+        head->down=head;
+        head->data.row=0;
+        head->data.col=0;
+        head->data.val=0;
     }
-    iterator Begin() const{return iterator(head->link);}
+    iterator Begin() const{
+        ChainNode<T>* cur=head->right;
+        while(cur->head&&cur->right==cur){
+            cur=cur->next;
+        }
+        if(cur->head){
+            return iterator(cur->right);
+        }
+        return iterator(head);
+    }
     iterator End() const{return iterator(head);}
-    void InsertAfter(iterator pos, const T& e){
-        ChainNode<T>* p=pos.GetNode();
+    void Insert(const T& a){
+        Headers(a.row+1, a.col+1);
         ChainNode<T>* node=GetNode();
-        node->data=e;
-        node->link=p->link;
-        p->link=node;
-    }
-    void DeleteAfter(iterator pos){
-        ChainNode<T>* p=pos.GetNode();
-        ChainNode<T>* temp=p->link;
-        if(temp!=head){
-            p->link=temp->link;
-            RetNode(temp);
+        node->head=false;
+        node->data=a;
+        ChainNode<T>* x=GetHeader(a.row);
+        ChainNode<T>* pre=x;
+        ChainNode<T>* cur=x->right;
+        while(cur!=x&&cur->data.col<a.col){
+            pre=cur;
+            cur=cur->right;
         }
+        ChainNode<T>* del=0;
+        if(cur!=x&&cur->data.col==a.col){
+            del=cur;
+            node->right=cur->right;
+            pre->right=node;
+        }else{
+            node->right=cur;
+            pre->right=node;
+            head->data.val++;
+        }
+        x=GetHeader(a.col);
+        pre=x;
+        cur=x->down;
+        while(cur!=x&&cur->data.row<a.row){
+            pre=cur;
+            cur=cur->down;
+        }
+        if(del!=0&&cur==del){
+            node->down=cur->down;
+            pre->down=node;
+            RetNode(del);
+        }else{
+            node->down=cur;
+            pre->down=node;
+        }
+    }
+    void Delete(int row, int col){
+        ChainNode<T>* x=GetHeader(row);
+        ChainNode<T>* pre=x;
+        ChainNode<T>* cur=x->right;
+        while(cur!=x&&cur->data.col<col){
+            pre=cur;
+            cur=cur->right;
+        }
+        pre->right=cur->right;
+        ChainNode<T>* del=cur;
+        x=GetHeader(col);
+        pre=x;
+        cur=x->down;
+        while(cur!=x&&cur!=del){
+            pre=cur;
+            cur=cur->down;
+        }
+        if(cur==del){
+            pre->down=cur->down;
+        }
+        head->data.val--;
+        RetNode(del);
     }
 private:
     ChainNode<T>* head;
     static ChainNode<T>* av;
 
+    ChainNode<T>* GetHeader(int index) const{
+        ChainNode<T>* x=head->right;
+        for(int i=0;i<index;i++){
+            x=x->next;
+        }
+        return x;
+    }
+    void Headers(int rows, int cols){
+    	if(head->data.col<cols){
+            while(head->data.col<cols){
+                ChainNode<T>* node=GetNode();
+                node->head=true;
+                node->right=node;
+                node->down=node;
+                if(head->right==head){
+                    node->next=head;
+                    head->right=node;
+                }else{
+                    ChainNode<T>* pre=head->right;
+                    while(pre->next!=head){
+                        pre=pre->next;
+                    }
+                    node->next=head;
+                    pre->next=node;
+                }
+                head->data.col++;
+            }
+        }
+        if(head->data.row<rows){
+            while(head->data.row<rows){
+                ChainNode<T>* node=GetNode();
+                node->head=true;
+                node->right=node;
+                node->down=node;
+                if(head->right==head){
+                    node->next=head;
+                    head->right=node;
+                }else{
+                    ChainNode<T>* pre=head->right;
+                    while(pre->next!=head){
+                        pre=pre->next;
+                    }
+                    node->next=head;
+                    pre->next=node;
+                }
+                head->data.row++;
+            }
+        }
+    }
     static ChainNode<T>* GetNode(){
         ChainNode<T>* x;
         if(av!=0){
             x=av;
-            av=av->link;
+            av=av->right;
         }else{
             x=new ChainNode<T>;
         }
         return x;
     }
     static void RetNode(ChainNode<T>* x){
-        x->link=av;
+        x->right=av;
         av=x;
     }
 };
@@ -143,7 +286,7 @@ Matrix::Matrix(const Matrix& a){
     Chain<A>::iterator xHere=const_cast<Matrix&>(a).x.Begin();
     Chain<A>::iterator xEnd=const_cast<Matrix&>(a).x.End();
     for(; xHere!=xEnd; ++xHere){
-        x.InsertAfter(last, *xHere);
+        x.Insert(*xHere);
         ++last;
     }
 }
@@ -157,7 +300,7 @@ const Matrix& Matrix::operator=(const Matrix& a){
         Chain<A>::iterator xHere=const_cast<Matrix&>(a).x.Begin();
         Chain<A>::iterator xEnd=const_cast<Matrix&>(a).x.End();
         for(; xHere!=xEnd; ++xHere){
-            x.InsertAfter(last, *xHere);
+            x.Insert(*xHere);
             last++;
         }
     }
@@ -165,25 +308,19 @@ const Matrix& Matrix::operator=(const Matrix& a){
 }
 
 void Matrix::newA(const int a, const int b, const int c){
-    Chain<A>::iterator pre=x.End();
     Chain<A>::iterator i=x.Begin();
-    while(i!=x.End()&&i->row==a){
-        pre=i;
-        i++;
-    }
-    while(i!=x.End()&&i->col>b){
-        pre=i;
+    while(i!=x.End()&&(i->row!=a||i->col!=b)){
         i++;
     }
     if(i!=x.End()&&i->row==a&&i->col==b){
         i->val+=c;
-        if(i->val==0) x.DeleteAfter(pre);
+        if(i->val==0) x.Delete(a, b);
     }else{
         A val;
         val.row=a;
         val.col=b;
         val.val=c;
-        x.InsertAfter(pre, val);
+        x.Insert(val);
     }
 }
 
@@ -200,7 +337,7 @@ Matrix Matrix::operator+(const Matrix& b){
 
 Matrix Matrix::operator-(const Matrix& b){
     Matrix c;
-    for(Chain<A>::iterator i=x.Begin();i!=x.End();i++){
+    for(Chain<A>::iterator i=b.x.Begin();i!=b.x.End();i++){
     	c.newA(i->row,i->col,-(i->val));
 	}
     return *this+c;
@@ -236,7 +373,7 @@ istream& operator>>(istream& is, Matrix& a){
     for(int i=0; i<z; i++){
         int n, m, o;
         is >> n >> m >> o;
-        a.newA(n, m, o);
+        a.newA(n-1, m-1, o);
     }
     return is;
 }
